@@ -1,0 +1,10 @@
+{
+  "name": "grillz-research",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway experiments for the grillz designer research note. Not part of the app build.",
+  "dependencies": {
+    "meshoptimizer": "^1.3.0",
+    "three-mesh-bvh": "^0.9.18"
+  }
+}
