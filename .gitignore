@@ -25,3 +25,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Real teeth scans for local testing: never commit
+samples/
+
+# Third-party reference frames from the demo video: local analysis only
+research/grillz/reference/*.jpg
