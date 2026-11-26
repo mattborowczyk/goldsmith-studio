@@ -30,7 +30,7 @@ export const DEFAULT_SOLID_OPTS = {
   gapPush: 0.38,          // interdental bridge overlap (bridges small diastemas while keeping crisp V-grooves!)
   gapCrease: 1.45,        // Crisp jeweller's V-groove between caps (0 = smooth melt, 1.45 = sharp crease)
   openFaceCrease: 1.05,   // Crisp beveled Open Face window bezel
-  rimCrease: 1.15,        // Sleek tapered comfort-bevel rim (NOT a bulky square shelf!)
+  rimCrease: 1.45,        // Crisp-yet-sleek tapered rim crease (holds exact sulcus curve without bulky shelf!)
   edgeCrease: 1.10,       // Crisp straight incisal biting edge on front incisors
   level: 3,               // Catmull-Clark level (2 for live preview, 3 for export)
   fullScanBvh: null,      // full-res scan BVH for true cusp clearance
@@ -256,9 +256,18 @@ export function buildCorridorTooth(analysis, seg, slot, arch = 'top', gumInset =
   const rEdgeSum = new Float64Array(nBins), rEdgeCnt = new Int32Array(nBins)
   const palRimRSum = new Float64Array(nBins), palRimRCnt = new Int32Array(nBins)
 
-  // Explicit dGum iso-line accumulators (Part 3 Step 3: true gumline margin curve!)
-  const mLipZSum = new Float64Array(nBins), mLipRSum = new Float64Array(nBins), mLipW = new Float64Array(nBins)
-  const mPalZSum = new Float64Array(nBins), mPalRSum = new Float64Array(nBins), mPalW = new Float64Array(nBins)
+  // Explicit TRUE SULCUS GROOVE accumulators:
+  // Instead of averaging `dGum <= 0.55` (which biases ~0.30 mm ABOVE the gumline!), detect exact
+  // mesh edges crossing from tooth `slot` to gum (`label === -1`) and sample the sulcus groove
+  // midpoint (`0.45 * tooth + 0.55 * gum`), landing right inside the dark gingival pocket crease!
+  const { adjPtr, adjIdx } = analysis
+  const { sulcus } = seg
+  const mLipZMin = new Float64Array(nBins).fill(Infinity)
+  const mLipRSum = new Float64Array(nBins), mLipW = new Float64Array(nBins)
+  const mPalZMin = new Float64Array(nBins).fill(Infinity)
+  const mPalRSum = new Float64Array(nBins), mPalW = new Float64Array(nBins)
+  const mLipPts = Array.from({ length: nBins }, () => [])
+  const mPalPts = Array.from({ length: nBins }, () => [])
 
   for (const p of local) {
     const un = (p.u - uMid) / halfW
@@ -267,17 +276,40 @@ export function buildCorridorTooth(analysis, seg, slot, arch = 'top', gumInset =
     if (p.r >= rMid - 0.35) {
       if (p.z < zLipBin[b]) zLipBin[b] = p.z
       if (p.r > rLipBin[b]) rLipBin[b] = p.r
-      if (p.dg <= 0.55) {
-        const w = 1 / (0.04 + p.dg)
-        mLipZSum[b] += p.z * w; mLipRSum[b] += p.r * w; mLipW[b] += w
-      }
     }
     if (p.r <= rMid + 0.35) {
       if (p.z < zPalBin[b]) zPalBin[b] = p.z
       if (p.r < rPalBin[b]) rPalBin[b] = p.r
-      if (p.dg <= 0.65) {
-        const w = 1 / (0.04 + p.dg)
-        mPalZSum[b] += p.z * w; mPalRSum[b] += p.r * w; mPalW[b] += w
+    }
+    // Check if vertex `p.v` sits directly on the tooth <-> gum sulcus boundary!
+    if (adjPtr && adjIdx && p.dg <= 0.25) {
+      let bestGumZ = Infinity, bestGumR = p.r
+      for (let k = adjPtr[p.v]; k < adjPtr[p.v + 1]; k++) {
+        const nb = adjIdx[k]
+        if (label[nb] === -1) {
+          // Sulcus groove trough midpoint (steps right into the dark crease, never past it!)
+          const mx = 0.40 * P[p.v * 3] + 0.60 * P[nb * 3]
+          const my = 0.40 * P[p.v * 3 + 1] + 0.60 * P[nb * 3 + 1]
+          const mz = 0.40 * P[p.v * 3 + 2] + 0.60 * P[nb * 3 + 2]
+          const mr = (mx - fcx) * nx + (my - fcy) * ny
+          // Guard against stray mucosa dives far from tooth neck
+          if (mz >= minZAllowed - 0.6 && mz < bestGumZ) {
+            bestGumZ = mz
+            bestGumR = mr
+          }
+        }
+      }
+      if (bestGumZ < Infinity) {
+        if (p.r >= rMid - 0.35) {
+          mLipPts[b].push([bestGumZ, bestGumR])
+          if (bestGumZ < mLipZMin[b]) mLipZMin[b] = bestGumZ
+          mLipRSum[b] += bestGumR; mLipW[b] += 1
+        }
+        if (p.r <= rMid + 0.35) {
+          mPalPts[b].push([bestGumZ, bestGumR])
+          if (bestGumZ < mPalZMin[b]) mPalZMin[b] = bestGumZ
+          mPalRSum[b] += bestGumR; mPalW[b] += 1
+        }
       }
     }
   }
@@ -318,21 +350,26 @@ export function buildCorridorTooth(analysis, seg, slot, arch = 'top', gumInset =
   fillArr(rPalRimBin, Infinity, rMin, 1)
   fillArr(rEdgeBin, NaN, rMid, 2)
 
-  // Assemble explicit labial & palatal margin curves directly from the dGum iso-line!
+  // Assemble explicit labial & palatal sulcus curves using 20th-percentile Z of true tooth<->gum
+  // boundary edges in each bin (sits right in the dark gingival sulcus groove, ZERO upward bias!)
   const zLipMarginBin = new Float64Array(nBins)
   const rLipMarginBin = new Float64Array(nBins)
   const zPalMarginBin = new Float64Array(nBins)
   const rPalMarginBin = new Float64Array(nBins)
   for (let b = 0; b < nBins; b++) {
-    if (mLipW[b] > 0) {
-      zLipMarginBin[b] = mLipZSum[b] / mLipW[b]
+    if (mLipPts[b].length > 0) {
+      mLipPts[b].sort((a, c) => a[0] - c[0])
+      const pick = mLipPts[b][Math.floor(0.20 * (mLipPts[b].length - 1))]
+      zLipMarginBin[b] = pick[0]
       rLipMarginBin[b] = mLipRSum[b] / mLipW[b]
     } else {
       zLipMarginBin[b] = zLipBin[b]
       rLipMarginBin[b] = rMid + (rLipBin[b] - rMid) * 0.72
     }
-    if (mPalW[b] > 0) {
-      zPalMarginBin[b] = mPalZSum[b] / mPalW[b]
+    if (mPalPts[b].length > 0) {
+      mPalPts[b].sort((a, c) => a[0] - c[0])
+      const pick = mPalPts[b][Math.floor(0.20 * (mPalPts[b].length - 1))]
+      zPalMarginBin[b] = pick[0]
       rPalMarginBin[b] = mPalRSum[b] / mPalW[b]
     } else {
       zPalMarginBin[b] = zPalBin[b]
@@ -343,6 +380,17 @@ export function buildCorridorTooth(analysis, seg, slot, arch = 'top', gumInset =
   for (const arr of [zLipMarginBin, rLipMarginBin, zPalMarginBin, rPalMarginBin]) {
     const copy = Float64Array.from(arr)
     for (let i = 1; i < nBins - 1; i++) arr[i] = 0.20 * copy[i - 1] + 0.60 * copy[i] + 0.20 * copy[i + 1]
+  }
+  // Keep raw zenith low (smoothing across narrow zenith must NEVER lift the center of the U-arch!)
+  for (let b = 2; b <= nBins - 3; b++) {
+    if (mLipPts[b].length > 0) {
+      const p20 = mLipPts[b][Math.floor(0.20 * (mLipPts[b].length - 1))][0]
+      if (zLipMarginBin[b] > p20 + 0.08) zLipMarginBin[b] = p20 + 0.08
+    }
+    if (mPalPts[b].length > 0) {
+      const p20 = mPalPts[b][Math.floor(0.20 * (mPalPts[b].length - 1))][0]
+      if (zPalMarginBin[b] > p20 + 0.08) zPalMarginBin[b] = p20 + 0.08
+    }
   }
   // Keep palatal margin within anatomical range relative to labial margin
   const maxPalDrop = isBack ? 1.25 : 0.90
@@ -632,14 +680,12 @@ function buildSolidToothBlock(analysis, seg, slot, arch, rawOpts = {}) {
     })
   }
 
-  // ---- 2. Labial / Buccal Wall solved directly onto the TRUE GUMLINE MARGIN CURVE (ZERO papilla spill!)
-  // Follows the real scalloped `F.zLipMargin(un)` faithfully — NEVER forces L2/R2 downward onto
-  // the pink interdental papillae! Only clamps pathological > 3.2 mm contact-point jumps.
+  // ---- 2. Labial / Buccal Wall arriving ALL THE WAY INTO THE TRUE SULCUS GROOVE (ZERO bare enamel band!)
+  // Broad anatomical U-arch (`G1/G3` at +/-62% width) sitting directly on the sulcus trough (`0.0 mm`
+  // upward bias at G1/G2/G3; `+0.06 mm` at papilla corners L2/R2 so pink papillae stay clean & free!).
   const zG2Zenith = Math.min(pts[B[2]][2] - 1.5, F.zLipMargin(0.0))
-  const snapMarginLip = (un, zTopRef, maxRiseAboveZenith) => {
+  const snapMarginLip = (un, zTopRef, maxRiseAboveZenith, gumClear = 0.0) => {
     const zRaw = F.zLipMargin(un)
-    // Stay slightly ABOVE the sulcus (`+0.12 mm` at zenith, `+0.22 mm` at papillae) so ZERO metal spills onto gum!
-    const gumClear = maxRiseAboveZenith > 1.0 ? 0.22 : 0.12
     const zM = Math.min(zTopRef - 1.2, Math.min(zRaw + gumClear, zG2Zenith + maxRiseAboveZenith))
     const rM = F.rLipMargin(un)
     const pEst = F.toWorld(F.uMid + un * F.halfW, rM, zM)
@@ -652,14 +698,14 @@ function buildSolidToothBlock(analysis, seg, slot, arch, rawOpts = {}) {
     return snapToTooth(bvh, F.toWorld(F.uMid + un * F.halfW, r, z), lipDir, 2.2)
   }
 
-  const uGumL = -rLipGumL * 0.90, uGumR = rLipGumR * 0.90
-  const maxCornerRise = F.isBack ? 1.8 : 2.8
-  const maxMidRise = F.isBack ? 0.9 : 1.15
-  const pL2 = snapMarginLip(uGumL, pts[B[0]][2], maxCornerRise)
-  const pG1 = snapMarginLip(uGumL * 0.52, pts[B[1]][2], maxMidRise)
-  const pG2 = snapMarginLip(0.0, pts[B[2]][2], 0.15)
-  const pG3 = snapMarginLip(uGumR * 0.52, pts[B[3]][2], maxMidRise)
-  const pR2 = snapMarginLip(uGumR, pts[B[4]][2], maxCornerRise)
+  const uGumL = -rLipGumL * 0.91, uGumR = rLipGumR * 0.91
+  const maxCornerRise = F.isBack ? 1.45 : 2.15
+  const maxMidRise = F.isBack ? 0.65 : 0.78
+  const pL2 = snapMarginLip(uGumL, pts[B[0]][2], maxCornerRise, 0.06)
+  const pG1 = snapMarginLip(uGumL * 0.62, pts[B[1]][2], maxMidRise, 0.0)
+  const pG2 = snapMarginLip(0.0, pts[B[2]][2], 0.0, 0.0)
+  const pG3 = snapMarginLip(uGumR * 0.62, pts[B[3]][2], maxMidRise, 0.0)
+  const pR2 = snapMarginLip(uGumR, pts[B[4]][2], maxCornerRise, 0.06)
 
   const L1 = addV(sampleLipMid(-rLipTopL * 0.96, pts[B[0]][2], pL2[2], 0.45), 'outer')
   const L2 = addV(pL2, 'rim')
@@ -1112,6 +1158,36 @@ function finalizeSolidBlock(slot, style, F, bvh, pts, role, rawFaces, creases, {
     if (!moved) break
     stage1.apply(cageP, P1)
     stage2.apply(P1, fineP)
+  }
+
+  // ---- EXACT CATMULL-CLARK RIM-SHRINKAGE SOLVER (3 micro-iterations, < 0.1 ms!) ----
+  // Catmull-Clark pulls the smooth limit surface of the rim loop (`L2-G1-G2-G3-R2`, `PG[0..4]`)
+  // upward by ~0.35-0.65 mm above the coarse control vertices, leaving a visible bare enamel band!
+  // This solver directly shifts each coarse rim vertex's Z (and keeps floor `FG` below it) until
+  // the ACTUAL SUBDIVIDED LIMIT SURFACE `fineP[i].z` lands right on the target sulcus `baseP[i].z`!
+  if (style !== 'Bar') {
+    for (let it = 0; it < 3; it++) {
+      let maxErr = 0
+      for (let i = 0; i < nCage; i++) {
+        if (role[i] !== 'rim') continue
+        const zTarget = baseP[i * 3 + 2]
+        const zLimit = fineP[i * 3 + 2]
+        const dz = Math.max(-0.90, Math.min(0.45, zTarget - zLimit))
+        if (Math.abs(dz) > maxErr) maxErr = Math.abs(dz)
+        cageP[i * 3 + 2] += dz * 1.05
+      }
+      // Keep interior floor vertices safely tucked beneath the compensated rim
+      let zMinRim = Infinity
+      for (let i = 0; i < nCage; i++) if (role[i] === 'rim' && cageP[i * 3 + 2] < zMinRim) zMinRim = cageP[i * 3 + 2]
+      for (let i = 0; i < nCage; i++) {
+        if (role[i] === 'floor' && cageP[i * 3 + 2] > zMinRim - 0.50) {
+          cageP[i * 3 + 2] = zMinRim - 0.55
+        }
+      }
+      stage1.apply(cageP, P1)
+      stage2.apply(P1, fineP)
+      if (maxErr < 0.02) break
+    }
   }
 
   // ---- STAGE B: Gentle, 2-Ring-Smoothed Level-1 Outward Cusp Safety Lift (NO front-face pimples!) ----

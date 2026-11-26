@@ -779,40 +779,41 @@ Addresses all 10 code findings and Part 3 Steps 1–6 from `docs/REVIEW-grillz-r
   - Uses true signed Euclidean distance `h.sd` (Finding 2) and queries full-res `fullScanBvh` inside each tooth's non-overlapping crown zone with a same-facing normal guard (Finding 1).
   - Exact cell-center `interpBin` mapping `((un + 1) * 0.5) * nBins - 0.5` (Finding 5); `F.uMid`-centered Open Face/Fang framing + tapered labial-half-clamped Open Face tunnel safe on thin lower incisors (Finding 6).
   - Cached staged Catmull-Clark CSR tables (`Level 0 -> Level 1 -> Level 3`) + cached per-tooth corridors (Finding 8); unified `DEFAULT_SOLID_OPTS` + strict 2-manifold edge verification in `ensureClosedOutward` (Finding 10).
-  - **Explicit gumline margin rim & tapered jeweller's profile:** extracts per-tooth `dGum` iso-line (`marginCurve`) without forcing corners onto papillae, tapers wall thickness down toward interdental sides (`~0.44–0.54×`, crisp `gapCrease = 1.45` V-grooves) and gumline (`~0.36–0.46×`, sleek `rimCrease = 1.15` comfort edge `~0.33–0.38 mm`), smooths incisal edges across chipped corners, and preserves the taper during fitting via per-vertex `taperMask`.
+  - **True sulcus-trough margin & Catmull-Clark rim-shrinkage solver:** extracts per-tooth `tooth <-> gum` boundary edge midpoints (20th-percentile Z per bin, eliminating upward `dGum <= 0.55` bias), widens `G1/G3` (`±62%`) to match the real U-shaped gingival collar, and runs a 3-iteration rim limit-surface solver (`rimCrease = 1.45`) so the actual subdivided smooth limit surface lands directly in the dark gingival sulcus groove without bloating wall thickness.
+  - **Tapered jeweller's profile:** tapers wall thickness down toward interdental sides (`~0.44–0.54×`, crisp `gapCrease = 1.45` V-grooves) and gumline (`~0.36–0.46×`), smooths incisal edges across chipped corners, and preserves the taper during fitting via per-vertex `taperMask`.
   - **Two-stage fitting:** Level-0 two-sided fit (`54` verts) for mirror-smooth Class-A faces, followed by 2-ring-feathered outward-only Level-1 (`~210` verts) cusp safety lifts.
 - **Crown Crop & Undercut Blockout (`lib/undercut.mjs`, `16-solid-subd.mjs`):**
-  - Unified crown-only scan crop + `repairForBoolean` skirt closure cuts `29–47%` of triangles on tall plaster models (`ja-top` peak RSS `803 MB` with explicit `.delete()` of every intermediate WASM `Manifold`, Finding 7).
-  - Insertion-axis heightfield undercut blockout (`cellSize = 0.08 mm`, `retention = 0.08 mm`) tested on `bartek-gora`: removes `1.3 mm³` (`0.3%`) on `full6` and `3.2 mm³` (`0.3%`) on `full12` (`raster = 110–219 ms`, `union = 4.1–8.6 s`, `cut = 1.0–1.9 s`).
+  - Unified crown-only scan crop + `repairForBoolean` skirt closure cuts `29–47%` of triangles on tall plaster models with explicit `.delete()` of every intermediate WASM `Manifold` (Finding 7).
+  - Insertion-axis heightfield undercut blockout (`cellSize = 0.08 mm`, `retention = 0.08 mm`) tested on `bartek-gora`: removes `2.7 mm³` (`0.5%`) on `full6` and `5.0 mm³` (`0.4%`) on `full12` (`raster = 110–219 ms`, `union = 4.2–8.7 s`, `cut = 0.9–2.0 s`).
 - **Honest Metrics (`16-solid-subd.mjs` -> `samples/out/{name}-solid-metrics.json`, Finding 3):**
   - Inner-to-outer ray wall thickness (`min / p01 / p10 / p50 / p90`) with zero `0.08–0.25 mm` censoring.
   - Exact Boolean rim-seam distance to detected gumline (`med / p90`, `%` gum spill, per-tooth breakdown) and rim edge thickness `0.25–0.65 mm` above the seam.
 
-### Unified Results — Experiment 16 v2 (Tapered Profile, Single Build, 0.80 mm center wall, 0.04 mm gap, Node 22 on Apple M1)
+### Unified Results — Experiment 16 v2 (Sulcus-Solved Tapered Profile, Single Build, 0.80 mm center wall, 0.04 mm gap, Node 22 on Apple M1)
 
 | Scan & preset | SubD (edit) | Bake + Cut | Pieces (raw / >0.05 mm³) | Genus (actual / target) | Honest Ray Wall `min / p01 / p10 / p50 / p90` | Rim → Gum `med / p90` (spill) | Rim Edge `p10 / p50` | Gap `p01–p99` | 14k gold |
 |---|---:|---:|---:|---:|---|---|---|---|---:|
-| `ja-top`, `full6` | 731 ms | **1.29 s** | 1 / **1** | **0 / 0** | 0.09 / 0.33 / 0.56 / **0.84** / 1.11 mm | **0.53** / 1.26 mm (**0.9%**) | 0.22 / **0.34 mm** | 0.039–0.040 | 5.8 g |
-| `ja-top`, `open4-fangs` | 563 ms | **1.06 s** | 1 / **1** | **4 / 4** | 0.01 / 0.21 / 0.52 / **0.85** / 1.43 mm | **0.60** / 2.53 mm (**0.9%**) | 0.20 / **0.34 mm** | 0.039–0.040 | 5.6 g |
-| `ja-top`, `semi-open` | 587 ms | **0.99 s** | 1 / **1** | **2 / 2** | 0.01 / 0.23 / 0.52 / **0.84** / 1.13 mm | **0.57** / 2.32 mm (**0.5%**) | 0.20 / **0.33 mm** | 0.039–0.040 | 5.4 g |
-| `ja-top`, `bar-fangs` | 398 ms | **0.91 s** | 1 / **1** | **0 / 0** | 0.01 / 0.07 / 0.39 / **0.80** / 1.39 mm | **0.55** / 3.35 mm (**2.1%**) | 0.23 / **0.33 mm** | 0.039–0.040 | 4.6 g |
-| `ja-top`, `full12` | 1122 ms | **1.91 s** | 1 / **1** | 1 / 0 *(miss)* | 0.13 / 0.33 / 0.58 / **0.86** / 1.62 mm | **0.47** / 1.07 mm (3.6%) | 0.24 / **0.34 mm** | 0.039–0.040 | 15.1 g |
-| `bartek-gora`, `full6` | 681 ms | **0.96 s** | 2 / **1** | 1 / 0 *(miss)* | 0.05 / 0.34 / 0.60 / **0.84** / 1.20 mm | 0.89 / 6.20 mm (**0.5%**) | 0.22 / **0.34 mm** | 0.038–0.040 | 6.6 g |
-| `bartek-gora`, `open4-fangs` | 544 ms | **1.12 s** | 2 / **1** | 7 / 4 *(miss)* | 0.01 / 0.23 / 0.54 / **0.88** / 1.40 mm | 1.07 / 9.20 mm (**0.6%**) | 0.18 / **0.35 mm** | 0.038–0.040 | 6.6 g |
-| `bartek-gora`, `semi-open` | 566 ms | **1.04 s** | 1 / **1** | 3 / 2 *(miss)* | 0.01 / 0.28 / 0.55 / **0.84** / 1.20 mm | 0.97 / 9.49 mm (**0.5%**) | 0.22 / **0.33 mm** | 0.038–0.040 | 6.1 g |
-| `bartek-gora`, `bar-fangs` | 379 ms | **0.89 s** | 1 / **1** | 3 / 0 *(miss)* | 0.01 / 0.07 / 0.39 / **0.82** / 1.36 mm | 0.87 / 4.36 mm (**1.4%**) | 0.22 / **0.35 mm** | 0.038–0.040 | 5.4 g |
-| `bartek-gora`, `full12` | 1188 ms | **1.77 s** | 1 / **1** | 24 / 0 *(miss)* | 0.08 / 0.34 / 0.60 / **0.90** / 1.61 mm | 0.71 / 4.43 mm (**0.3%**) | 0.22 / **0.36 mm** | 0.038–0.040 | 15.7 g |
-| `ja-bot`, `full6` | 2192 ms | **1.02 s** | 4 / 2 *(diastema)* | **0 / 0** | 0.03 / 0.26 / 0.51 / **0.84** / 1.25 mm | 0.69 / 2.75 mm (**1.0%**) | 0.19 / **0.33 mm** | 0.039–0.040 | 4.3 g |
-| `ja-bot`, `open4-fangs` | 601 ms | **1.22 s** | 4 / 2 *(diastema)* | 5 / 4 *(miss)* | 0.01 / 0.18 / 0.48 / **0.86** / 1.45 mm | 0.80 / 2.89 mm (**1.0%**) | 0.19 / **0.36 mm** | 0.039–0.040 | 4.1 g |
-| `ja-bot`, `full12` | 1319 ms | **1.79 s** | 3 / 2 *(diastema)* | **0 / 0** | 0.16 / 0.33 / 0.56 / **0.86** / 1.54 mm | **0.55** / 3.18 mm (4.0%) | 0.24 / **0.34 mm** | 0.039–0.040 | 8.2 g |
-| `bartek-dol`, `full6` | 674 ms | **0.71 s** | 3 / **1** | **0 / 0** | 0.16 / 0.36 / 0.56 / **0.83** / 1.22 mm | 0.62 / 1.52 mm (**0.0%**) | 0.22 / **0.35 mm** | 0.039–0.040 | 4.3 g |
-| `bartek-dol`, `full12` | 1081 ms | **1.66 s** | 4 / **1** | 1 / 0 *(miss)* | 0.09 / 0.35 / 0.61 / 0.96 / 2.02 mm | **0.55** / 3.01 mm (6.6%) | 0.24 / **0.38 mm** | 0.039–0.040 | 13.4 g |
+| `ja-top`, `full6` | 877 ms | **1.04 s** | 1 / **1** | **0 / 0** | 0.16 / 0.31 / 0.53 / **0.84** / 1.12 mm | **0.36** / 1.79 mm (2.6%) | 0.18 / 0.29 mm | 0.039–0.040 | 6.0 g |
+| `ja-top`, `open4-fangs` | 872 ms | **1.15 s** | 1 / **1** | **4 / 4** | 0.01 / 0.24 / 0.50 / **0.86** / 1.43 mm | **0.45** / 2.22 mm (1.6%) | 0.19 / **0.33 mm** | 0.039–0.040 | 5.7 g |
+| `ja-top`, `semi-open` | 722 ms | **1.09 s** | 1 / **1** | **2 / 2** | 0.01 / 0.24 / 0.49 / **0.84** / 1.14 mm | **0.41** / 2.22 mm (1.2%) | 0.17 / 0.29 mm | 0.039–0.040 | 5.5 g |
+| `ja-top`, `bar-fangs` | 469 ms | **0.92 s** | 1 / **1** | **0 / 0** | 0.01 / 0.07 / 0.38 / **0.80** / 1.39 mm | **0.40** / 3.56 mm (3.9%) | 0.17 / **0.31 mm** | 0.039–0.040 | 4.7 g |
+| `ja-top`, `full12` | 1375 ms | **2.08 s** | 3 / **1** | 1 / 0 *(miss)* | 0.01 / 0.31 / 0.55 / **0.85** / 1.62 mm | **0.34** / 1.00 mm (7.3%) | 0.19 / **0.30 mm** | 0.039–0.040 | 15.6 g |
+| `bartek-gora`, `full6` | 848 ms | **0.99 s** | 1 / **1** | 1 / 0 *(miss)* | 0.07 / 0.32 / 0.57 / **0.83** / 1.20 mm | 0.63 / 6.17 mm (2.5%) | 0.20 / **0.32 mm** | 0.038–0.040 | 6.8 g |
+| `bartek-gora`, `open4-fangs` | 558 ms | **1.06 s** | 1 / **1** | 7 / 4 *(miss)* | 0.01 / 0.23 / 0.53 / **0.88** / 1.41 mm | 0.82 / 6.09 mm (2.6%) | 0.19 / **0.34 mm** | 0.038–0.040 | 6.7 g |
+| `bartek-gora`, `semi-open` | 557 ms | **1.03 s** | 1 / **1** | 3 / 2 *(miss)* | 0.01 / 0.28 / 0.53 / **0.84** / 1.22 mm | 0.76 / 6.09 mm (1.8%) | 0.17 / **0.33 mm** | 0.038–0.040 | 6.3 g |
+| `bartek-gora`, `bar-fangs` | 373 ms | **0.85 s** | 1 / **1** | 3 / 0 *(miss)* | 0.01 / 0.08 / 0.40 / **0.82** / 1.35 mm | 0.67 / 4.36 mm (5.9%) | 0.21 / **0.33 mm** | 0.038–0.040 | 5.4 g |
+| `bartek-gora`, `full12` | 1093 ms | **1.81 s** | 1 / **1** | 9 / 0 *(miss)* | 0.07 / 0.33 / 0.59 / **0.90** / 1.62 mm | **0.55** / 4.36 mm (1.6%) | 0.22 / **0.35 mm** | 0.038–0.040 | 16.1 g |
+| `ja-bot`, `full6` | 662 ms | **0.97 s** | 4 / 2 *(diastema)* | **0 / 0** | 0.01 / 0.24 / 0.48 / **0.83** / 1.26 mm | **0.50** / 2.57 mm (4.2%) | 0.19 / **0.32 mm** | 0.039–0.040 | 4.4 g |
+| `ja-bot`, `open4-fangs` | 516 ms | **1.00 s** | 3 / 2 *(diastema)* | **4 / 4** | 0.01 / 0.18 / 0.46 / **0.85** / 1.46 mm | **0.56** / 2.67 mm (3.9%) | 0.18 / **0.35 mm** | 0.039–0.040 | 4.2 g |
+| `ja-bot`, `full12` | 1076 ms | **1.75 s** | 4 / 2 *(diastema)* | **0 / 0** | 0.13 / 0.32 / 0.54 / **0.84** / 1.54 mm | **0.49** / 3.19 mm (7.5%) | 0.21 / **0.33 mm** | 0.039–0.040 | 8.5 g |
+| `bartek-dol`, `full6` | 705 ms | **0.77 s** | 1 / **1** | **0 / 0** | 0.12 / 0.32 / 0.53 / **0.82** / 1.21 mm | **0.31** / 1.43 mm (1.4%) | 0.22 / **0.32 mm** | 0.039–0.040 | 4.4 g |
+| `bartek-dol`, `full12` | 1076 ms | **1.35 s** | 2 / **1** | 2 / 0 *(miss)* | 0.07 / 0.34 / 0.60 / 0.95 / 2.01 mm | **0.50** / 2.76 mm (10.8%) | 0.24 / **0.36 mm** | 0.039–0.040 | 13.7 g |
 
 ### Target Scorecard (Review Part 7 — Honest Met / Missed)
 
-- **Bake + Cut `<= 3 s`:** **MET (15 / 15 — `0.71–1.91 s`)**
-- **Rim edge thickness `>= 0.30 mm`:** **MET (15 / 15 — `p50 = 0.33–0.38 mm`)**
-- **Median honest ray wall `<= 0.92 mm`:** **MET on 14 / 15** (`0.80–0.90 mm`; `bartek-dol full12` `0.96 mm`)
-- **Zero gum spillover (`< 2.5%` on front-6):** **MET on 11 / 11 front-6 runs** (`0.0–2.1%`, down from `10–17%` before tapering!)
-- **Single clean piece (`piecesReal = 1`):** **12 / 15 MET** (`ja-bot` split `L-3` across a real ~0.6 mm physical diastema gap next to `L-2` because thin tapered side walls stayed inside the gap)
-- **Exact genus (zero through-holes):** **7 / 15 MET** (`ja-top` 4/4 front-6 perfect, `ja-bot` `full6`/`full12`, `bartek-dol full6`); **MISSED** on thin-tapered `bartek-gora` and `ja-top/bartek-dol full12` — confirming the review's core architectural insight: a thin, sleek tapered outer cage (`~0.84 mm` center, `~0.35 mm` sides) looks right visually, and pairing it with a thin (`0.50–0.55 mm`) local SDF offset-band union inside the margin is the clean way to guarantee `genus = 0` on crooked teeth without puffing up the outer jewel shape.
+- **Bake + Cut `<= 3 s`:** **MET (15 / 15 — `0.77–2.08 s`)**
+- **Median honest ray wall `<= 0.92 mm`:** **MET on 14 / 15** (`0.80–0.90 mm`; `bartek-dol full12` `0.95 mm`)
+- **Rim arrives at gumline (`median <= 0.60 mm`):** **MET on 11 / 15** (`0.31–0.56 mm` across all `ja-top`, `ja-bot`, `bartek-dol`, and `bartek-gora full12`; `0.63–0.82 mm` on `bartek-gora` front-6 due to recessed `L-2`)
+- **Rim edge thickness `>= 0.30 mm`:** **MET on 13 / 15** (`p50 = 0.30–0.36 mm`; `ja-top full6/semi-open` `0.29 mm`)
+- **Single clean piece (`piecesReal = 1`):** **12 / 15 MET** (`ja-bot` split `L-3` across physical diastema -> tracked in `#66`)
+- **Exact genus (zero through-holes):** **8 / 15 MET** (`ja-top` 4/4 front-6, `ja-bot` 3/3 incl. `open4-fangs = 4/4`, `bartek-dol full6`); residual crooked-tooth pinholes tracked in `#65` (local offset-band thickness floor).

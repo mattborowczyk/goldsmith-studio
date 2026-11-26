@@ -79,32 +79,32 @@ const PRESETS = {
     styles: makeStyles({ 3: 'Full', 4: 'Full', 5: 'Full', 6: 'Full', 7: 'Full', 8: 'Full' }),
     connections: Array(11).fill('Full'),
     expectedGenus: 0,
-    opts: { thickness, gap, shrink: 0.78, facePush: 0.04, gapPush: 0.38, gapCrease: 1.45, rimCrease: 1.15, level: 3 },
+    opts: { thickness, gap, shrink: 0.78, facePush: 0.04, gapPush: 0.38, gapCrease: 1.45, rimCrease: 1.45, level: 3 },
   },
   'open4-fangs': {
     styles: makeStyles({ 3: 'Fang', 4: 'OpenFace', 5: 'OpenFace', 6: 'OpenFace', 7: 'OpenFace', 8: 'Fang' }),
     connections: Array(11).fill('Full'),
     expectedGenus: 4,
-    opts: { thickness, gap, shrink: 0.78, bezelWidth: 0.84, fangDrop: 2.6, facePush: 0.04, gapPush: 0.38, gapCrease: 1.45, openFaceCrease: 1.05, rimCrease: 1.15, level: 3 },
+    opts: { thickness, gap, shrink: 0.78, bezelWidth: 0.84, fangDrop: 2.6, facePush: 0.04, gapPush: 0.38, gapCrease: 1.45, openFaceCrease: 1.05, rimCrease: 1.45, level: 3 },
   },
   'semi-open': {
     styles: makeStyles({ 3: 'Full', 4: 'Full', 5: 'OpenFace', 6: 'OpenFace', 7: 'Full', 8: 'Full' }),
     connections: ['Full', 'Full', 'Full', 'Semi', 'Semi', 'Semi', 'Semi', 'Semi', 'Full', 'Full', 'Full'],
     expectedGenus: 2,
-    opts: { thickness, gap, shrink: 0.78, bezelWidth: 0.84, facePush: 0.04, gapPush: 0.38, gapCrease: 1.45, openFaceCrease: 1.05, rimCrease: 1.15, level: 3 },
+    opts: { thickness, gap, shrink: 0.78, bezelWidth: 0.84, facePush: 0.04, gapPush: 0.38, gapCrease: 1.45, openFaceCrease: 1.05, rimCrease: 1.45, level: 3 },
   },
   'bar-fangs': {
     styles: makeStyles({ 3: 'Fang', 4: 'Bar', 5: 'Bar', 6: 'Bar', 7: 'Bar', 8: 'Fang' }),
     connections: Array(11).fill('Full'),
     expectedGenus: 0,
-    opts: { thickness, gap, shrink: 0.78, barHeight: 2.2, fangDrop: 2.6, facePush: 0.04, gapPush: 0.40, gapCrease: 1.35, rimCrease: 1.15, level: 3 },
+    opts: { thickness, gap, shrink: 0.78, barHeight: 2.2, fangDrop: 2.6, facePush: 0.04, gapPush: 0.40, gapCrease: 1.35, rimCrease: 1.45, level: 3 },
   },
   'full12': {
     fullArch: true,
     styles: Array(12).fill('Full'),
     connections: Array(11).fill('Full'),
     expectedGenus: 0,
-    opts: { thickness, gap, shrink: 0.80, facePush: 0.03, gapPush: 0.40, gapCrease: 1.45, rimCrease: 1.15, level: 3 },
+    opts: { thickness, gap, shrink: 0.80, facePush: 0.03, gapPush: 0.40, gapCrease: 1.45, rimCrease: 1.45, level: 3 },
   },
 }
 
